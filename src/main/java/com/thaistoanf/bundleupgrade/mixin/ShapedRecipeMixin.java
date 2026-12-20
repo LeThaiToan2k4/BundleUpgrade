@@ -3,6 +3,7 @@ package com.thaistoanf.bundleupgrade.mixin;
 import com.thaistoanf.bundleupgrade.item.UpgradedBundleItem;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.BundleItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.BundleContents;
@@ -23,7 +24,7 @@ public class ShapedRecipeMixin {
         ItemStack crafted = cir.getReturnValue();
         if (crafted != null && !crafted.isEmpty() && crafted.getItem() instanceof UpgradedBundleItem) {
             for (ItemStack ingredient : input.items()) {
-                if (!ingredient.isEmpty() && ingredient.getItem() instanceof BundleItem) {
+                if (!ingredient.isEmpty() && (ingredient.getItem() instanceof BundleItem || ingredient.is(ItemTags.BUNDLES))) {
                     BundleContents contents = ingredient.get(DataComponents.BUNDLE_CONTENTS);
                     if (contents != null && !contents.isEmpty()) {
                         crafted.set(DataComponents.BUNDLE_CONTENTS, contents);
