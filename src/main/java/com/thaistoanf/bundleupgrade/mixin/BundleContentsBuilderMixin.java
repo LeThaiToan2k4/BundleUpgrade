@@ -1,5 +1,6 @@
 package com.thaistoanf.bundleupgrade.mixin;
 
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.mojang.serialization.DataResult;
 import com.thaistoanf.bundleupgrade.duck.BundleBuilderDuck;
 import com.thaistoanf.bundleupgrade.util.BundleCapacityContext;
@@ -13,7 +14,6 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
@@ -70,35 +70,51 @@ public abstract class BundleContentsBuilderMixin extends GrowableMutableContaine
         return this.bundleupgrade$maxOccupancy;
     }
 
-    @Redirect(
-        method = {"getMaxAmountToAdd", "canInsertNewSlots"},
+    @ModifyExpressionValue(
+        method = {
+            "getMaxAmountToAdd(Lorg/apache/commons/lang3/math/Fraction;)I",
+            "canInsertNewSlots()Z"
+        },
         require = 2,
         at = @At(
             value = "FIELD",
             target = "Lorg/apache/commons/lang3/math/Fraction;ONE:Lorg/apache/commons/lang3/math/Fraction;"
         )
     )
-    private Fraction bundleupgrade$redirectMaxOccupancy() {
+    private Fraction bundleupgrade$modifyMaxOccupancy(Fraction original) {
         Fraction max = this.bundleupgrade$maxOccupancy;
-        if (max == null || Fraction.ONE.equals(max)) {
-            Fraction ctx = BundleCapacityContext.getCurrentMaxFraction();
-            if (ctx != null) {
-                return ctx;
-            }
+        if (max != null && !Fraction.ONE.equals(max)) {
+            return max;
         }
-        return max != null ? max : Fraction.ONE;
+        Fraction ctx = BundleCapacityContext.getCurrentMaxFraction();
+        if (ctx != null && !Fraction.ONE.equals(ctx)) {
+            return ctx;
+        }
+        return original;
     }
 
-    @Redirect(
-        method = "getWeightWithAddedItems",
+    @ModifyExpressionValue(
+        method = "getWeightWithAddedItems(Lorg/apache/commons/lang3/math/Fraction;Lnet/minecraft/world/item/ItemStack;)Lorg/apache/commons/lang3/math/Fraction;",
         at = @At(
             value = "FIELD",
             target = "Lorg/apache/commons/lang3/math/Fraction;ONE:Lorg/apache/commons/lang3/math/Fraction;"
         )
     )
-    private static Fraction bundleupgrade$redirectStaticMaxOccupancy() {
+    private static Fraction bundleupgrade$modifyStaticMaxOccupancy(Fraction original) {
         Fraction ctx = BundleCapacityContext.getCurrentMaxFraction();
-        return ctx != null ? ctx : Fraction.ONE;
+        if (ctx != null && !Fraction.ONE.equals(ctx)) {
+            return ctx;
+        }
+        return original;
+    }
+
+    @Inject(method = "mergeIdenticalStacks()V", at = @At("RETURN"))
+    private void bundleupgrade$splitAfterMerge(CallbackInfo ci) {
+        List<ItemStack> normalized = BundleStackHelper.splitOversizedStacks(this.items);
+        if (normalized != this.items) {
+            this.items.clear();
+            this.items.addAll(normalized);
+        }
     }
 
     @Inject(method = "tryInsert(Lnet/minecraft/world/item/ItemStack;)I", at = @At("HEAD"), cancellable = true)

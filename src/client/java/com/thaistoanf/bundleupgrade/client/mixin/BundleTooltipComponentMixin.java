@@ -44,27 +44,41 @@ public class BundleTooltipComponentMixin implements UpgradedBundleTooltipHolder 
         this.bundleupgrade$maxCapacity = maxCapacity;
     }
 
-    @Inject(method = "extractImage", at = @At("HEAD"))
+    @Inject(
+        method = "extractImage(Lnet/minecraft/client/gui/Font;IIIILnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
+        at = @At("HEAD")
+    )
     private void bundleupgrade$pushTooltipCapacity(Font font, int x, int y, int width, int height, GuiGraphicsExtractor graphics, CallbackInfo ci) {
         BUNDLEUPGRADE$ACTIVE_MAX_CAPACITY.set(this.bundleupgrade$maxCapacity);
     }
 
-    @Inject(method = "extractImage", at = @At("RETURN"))
+    @Inject(
+        method = "extractImage(Lnet/minecraft/client/gui/Font;IIIILnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
+        at = @At("RETURN")
+    )
     private void bundleupgrade$popTooltipCapacity(Font font, int x, int y, int width, int height, GuiGraphicsExtractor graphics, CallbackInfo ci) {
         BUNDLEUPGRADE$ACTIVE_MAX_CAPACITY.remove();
     }
 
-    @Inject(method = "getProgressBarFill", at = @At("HEAD"), cancellable = true)
+    @Inject(
+        method = "getProgressBarFill(Lorg/apache/commons/lang3/math/Fraction;)I",
+        at = @At("HEAD"),
+        cancellable = true
+    )
     private static void bundleupgrade$scaledProgressBarFill(Fraction weight, CallbackInfoReturnable<Integer> cir) {
         int maxCapacity = BUNDLEUPGRADE$ACTIVE_MAX_CAPACITY.get();
         if (maxCapacity != 64) {
             Fraction maxFraction = Fraction.getFraction(maxCapacity, 64);
             Fraction ratio = weight.divideBy(maxFraction);
-            cir.setReturnValue(Mth.clamp(Mth.mulAndTruncate(ratio, 94), 0, 94));
+            cir.setReturnValue(Math.clamp(Mth.mulAndTruncate(ratio, 94), 0, 94));
         }
     }
 
-    @Inject(method = "getProgressBarTexture", at = @At("HEAD"), cancellable = true)
+    @Inject(
+        method = "getProgressBarTexture(Lorg/apache/commons/lang3/math/Fraction;)Lnet/minecraft/resources/Identifier;",
+        at = @At("HEAD"),
+        cancellable = true
+    )
     private static void bundleupgrade$scaledFillTexture(Fraction weight, CallbackInfoReturnable<Identifier> cir) {
         int maxCapacity = BUNDLEUPGRADE$ACTIVE_MAX_CAPACITY.get();
         if (maxCapacity != 64) {
@@ -75,7 +89,11 @@ public class BundleTooltipComponentMixin implements UpgradedBundleTooltipHolder 
         }
     }
 
-    @Inject(method = "getProgressBarFillText", at = @At("HEAD"), cancellable = true)
+    @Inject(
+        method = "getProgressBarFillText(Lorg/apache/commons/lang3/math/Fraction;)Lnet/minecraft/network/chat/Component;",
+        at = @At("HEAD"),
+        cancellable = true
+    )
     private static void bundleupgrade$customProgressBarLabel(Fraction weight, CallbackInfoReturnable<Component> cir) {
         int maxCapacity = BUNDLEUPGRADE$ACTIVE_MAX_CAPACITY.get();
         if (maxCapacity != 64) {

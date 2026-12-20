@@ -1,11 +1,12 @@
 package com.thaistoanf.bundleupgrade.client.mixin;
 
-import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
+import net.minecraft.client.gui.components.inventory.SlotWidget;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
@@ -31,26 +32,34 @@ public abstract class HandledScreenMixin {
     @Shadow @Final
     protected AbstractContainerMenu menu;
 
-    @Shadow
-    protected boolean isQuickCrafting;
-
     @Shadow @Final
-    protected Set<Slot> quickCraftSlots;
+    protected Set<SlotWidget> quickCraftSlots;
 
     @Shadow
     private int quickCraftingButton;
 
     @Shadow
-    private @Nullable Slot getHoveredSlot(double mouseX, double mouseY) {
+    private boolean isQuickCrafting() {
         throw new AssertionError();
     }
 
     @Shadow
-    protected abstract void slotClicked(Slot slot, int slotId, int mouseButton, ContainerInput containerInput);
+    private void setQuickCrafting(boolean quickCrafting) {
+        throw new AssertionError();
+    }
 
-    // SDL3 remapped InputConstants.MOUSE_BUTTON_RIGHT to 3 in 26.3, while
-    // AbstractContainerScreen#slotClicked(Slot, int, int, ContainerInput) expects
-    // container click button indices (0 = primary, 1 = secondary).
+    @Shadow
+    protected abstract @Nullable SlotWidget getHoveredSlot();
+
+    @Shadow
+    protected abstract void slotClicked(@Nullable SlotWidget slotWidget, int slotId, int mouseButton, ContainerInput containerInput);
+
+    @Shadow
+    private static int getContainerClickButton(MouseButtonEvent event) {
+        throw new AssertionError();
+    }
+
+    // AbstractContainerScreen maps right-click to container click button index 1 (0 = primary, 1 = secondary).
     @Unique
     private static final int BUNDLEUPGRADE$CONTAINER_RIGHT_CLICK_BUTTON = 1;
 
@@ -64,69 +73,74 @@ public abstract class HandledScreenMixin {
     private boolean bundleupgrade$bundleDragArmed;
 
     @Unique
-    private @Nullable Slot bundleupgrade$bundleDragStartSlot;
+    private @Nullable SlotWidget bundleupgrade$bundleDragStartSlot;
 
-    @Inject(method = "mouseClicked", at = @At("HEAD"))
+    @Inject(method = "mouseClicked(Lnet/minecraft/client/input/MouseButtonEvent;Z)Z", at = @At("HEAD"))
     private void bundleupgrade$beforeMouseClicked(MouseButtonEvent event, boolean doubled, CallbackInfoReturnable<Boolean> cir) {
-        this.bundleupgrade$wasQuickCrafting = this.isQuickCrafting;
+        this.bundleupgrade$wasQuickCrafting = this.isQuickCrafting();
     }
 
-    @Inject(method = "mouseClicked", at = @At("RETURN"))
+    @Inject(method = "mouseClicked(Lnet/minecraft/client/input/MouseButtonEvent;Z)Z", at = @At("RETURN"))
     private void bundleupgrade$afterMouseClicked(MouseButtonEvent event, boolean doubled, CallbackInfoReturnable<Boolean> cir) {
         boolean startedRightDrag = !this.bundleupgrade$wasQuickCrafting
-                && this.isQuickCrafting
-                && this.quickCraftingButton == InputConstants.MOUSE_BUTTON_RIGHT;
+                && this.isQuickCrafting()
+                && event.isRightMouse()
+                && this.quickCraftingButton == BUNDLEUPGRADE$CONTAINER_RIGHT_CLICK_BUTTON;
         if (startedRightDrag && bundleupgrade$hasContents(this.menu.getCarried())) {
             this.bundleupgrade$bundleDragArmed = true;
-            this.bundleupgrade$bundleDragStartSlot = this.getHoveredSlot(event.x(), event.y());
+            this.bundleupgrade$bundleDragStartSlot = this.getHoveredSlot();
             this.bundleupgrade$bundleDragSlots.clear();
-        } else if (!this.isQuickCrafting) {
+        } else if (!this.isQuickCrafting()) {
             this.bundleupgrade$resetBundleDrag();
         }
     }
 
-    @Inject(method = "mouseDragged", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "mouseDragged(Lnet/minecraft/client/input/MouseButtonEvent;DD)Z", at = @At("HEAD"), cancellable = true)
     private void bundleupgrade$onMouseDragged(MouseButtonEvent event, double dx, double dy, CallbackInfoReturnable<Boolean> cir) {
         if (!this.bundleupgrade$bundleDragArmed) {
             return;
         }
-        if (!this.isQuickCrafting
-                || event.button() != InputConstants.MOUSE_BUTTON_RIGHT
+        if (!this.isQuickCrafting()
+                || !event.isRightMouse()
                 || !bundleupgrade$isBundle(this.menu.getCarried())) {
             this.bundleupgrade$resetBundleDrag();
             return;
         }
 
-        Slot startSlot = this.bundleupgrade$bundleDragStartSlot;
+        SlotWidget startSlot = this.bundleupgrade$bundleDragStartSlot;
         this.bundleupgrade$bundleDragStartSlot = null;
         if (startSlot != null) {
             this.bundleupgrade$placeOneStack(startSlot);
         }
-        this.bundleupgrade$placeOneStack(this.getHoveredSlot(event.x(), event.y()));
+        this.bundleupgrade$placeOneStack(this.getHoveredSlot());
 
         this.quickCraftSlots.clear();
         cir.setReturnValue(true);
     }
 
-    @Inject(method = "mouseReleased", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "mouseReleased(Lnet/minecraft/client/input/MouseButtonEvent;)Z", at = @At("HEAD"), cancellable = true)
     private void bundleupgrade$onMouseReleased(MouseButtonEvent event, CallbackInfoReturnable<Boolean> cir) {
         if (!this.bundleupgrade$bundleDragArmed) {
             return;
         }
         boolean placedAny = !this.bundleupgrade$bundleDragSlots.isEmpty();
-        boolean sameButton = event.button() == this.quickCraftingButton;
+        boolean sameButton = getContainerClickButton(event) == this.quickCraftingButton;
         this.bundleupgrade$resetBundleDrag();
 
         if (placedAny && sameButton) {
-            this.isQuickCrafting = false;
+            this.setQuickCrafting(false);
             this.quickCraftSlots.clear();
             cir.setReturnValue(true);
         }
     }
 
     @Unique
-    private void bundleupgrade$placeOneStack(@Nullable Slot slot) {
-        if (slot == null || slot.hasItem() || this.bundleupgrade$bundleDragSlots.contains(slot)) {
+    private void bundleupgrade$placeOneStack(@Nullable SlotWidget slotWidget) {
+        if (slotWidget == null) {
+            return;
+        }
+        Slot slot = slotWidget.slot();
+        if (!slot.isActive() || slot.hasItem() || this.bundleupgrade$bundleDragSlots.contains(slot)) {
             return;
         }
         ItemStack bundle = this.menu.getCarried();
@@ -144,7 +158,7 @@ public abstract class HandledScreenMixin {
         }
 
         this.bundleupgrade$bundleDragSlots.add(slot);
-        this.slotClicked(slot, slot.index, BUNDLEUPGRADE$CONTAINER_RIGHT_CLICK_BUTTON, ContainerInput.PICKUP);
+        this.slotClicked(slotWidget, slot.index, BUNDLEUPGRADE$CONTAINER_RIGHT_CLICK_BUTTON, ContainerInput.PICKUP);
     }
 
     @Unique
@@ -156,7 +170,9 @@ public abstract class HandledScreenMixin {
 
     @Unique
     private static boolean bundleupgrade$isBundle(ItemStack stack) {
-        return !stack.isEmpty() && stack.getItem() instanceof BundleItem && stack.has(DataComponents.BUNDLE_CONTENTS);
+        return !stack.isEmpty()
+                && (stack.getItem() instanceof BundleItem || stack.is(ItemTags.BUNDLES))
+                && stack.has(DataComponents.BUNDLE_CONTENTS);
     }
 
     @Unique

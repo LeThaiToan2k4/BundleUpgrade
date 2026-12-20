@@ -13,7 +13,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(BundleItem.class)
 public class BundleItemMixin {
-    @Inject(method = "getFullnessDisplay", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "getFullnessDisplay(Lnet/minecraft/world/item/ItemStack;)F", at = @At("HEAD"), cancellable = true)
     private static void bundleupgrade$getFullnessDisplay(ItemStack stack, CallbackInfoReturnable<Float> cir) {
         if (stack.getItem() instanceof UpgradedBundleItem upgraded) {
             BundleContents contents = stack.get(DataComponents.BUNDLE_CONTENTS);
